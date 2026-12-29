@@ -1,0 +1,146 @@
+/* Granite & Gale — harbour dusk theme: deep water, dock timber, lamp amber. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: #07131f;
+  font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+  color: #eaf2f8;
+  overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+#stage {
+  position: relative;
+  width: 1280px; height: 720px;
+  flex: none;
+  background: linear-gradient(180deg, #0b2239 0%, #081a2c 55%, #061423 100%);
+  box-shadow: 0 0 60px rgba(0,0,0,.65);
+  transform-origin: center center;
+}
+/* ---------- top bar: title, end/hammer, scoreboard ---------- */
+#topbar {
+  height: 76px;
+  display: flex; align-items: center; gap: 22px;
+  padding: 6px 18px;
+  background: linear-gradient(180deg, #12314e, #0c2438);
+  border-bottom: 3px solid #c98a2d;
+}
+#brand { min-width: 300px; }
+#gameTitle {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 30px; font-weight: bold; letter-spacing: 2px;
+  color: #f6e7c8; text-shadow: 0 2px 0 rgba(0,0,0,.45);
+}
+#gameTitle .amp { color: #e8833a; }
+#gameSub { font-size: 11px; letter-spacing: 3.5px; color: #9fc3dd; margin-top: 1px; }
+#matchStatus { text-align: center; min-width: 230px; }
+#endLabel { font-size: 21px; font-weight: bold; letter-spacing: 2px; color: #ffffff; }
+#hammerLabel { font-size: 13px; letter-spacing: 1.5px; color: #ffd98a; margin: 1px 0 3px; }
+#hammerTeam { font-weight: bold; }
+#stonePips { display: flex; gap: 10px; justify-content: center; }
+.pipRow { display: flex; gap: 3px; align-items: center; }
+.pipRow .pipName { font-size: 10px; letter-spacing: 1px; margin-right: 2px; color: #cfe3f2; }
+.pip { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.75); }
+.pip.ember { background: #e4572e; }
+.pip.tide { background: #17a2b8; }
+.pip.spent { background: transparent; opacity: .28; }
+#scoreboard {
+  margin-left: auto; border-collapse: collapse;
+  background: rgba(4, 18, 30, .72);
+  border: 1.5px solid #c98a2d; border-radius: 6px; overflow: hidden;
+  font-size: 14px;
+}
+#scoreboard th, #scoreboard td {
+  padding: 2.5px 8px; text-align: center; min-width: 30px;
+  border-right: 1px solid rgba(201,138,45,.35);
+}
+#scoreboard th { color: #ffd98a; font-size: 11px; letter-spacing: 1px; background: rgba(201,138,45,.16); }
+#scoreboard td.teamName { text-align: left; font-weight: bold; letter-spacing: 1px; min-width: 86px; }
+#scoreboard td.total { font-weight: bold; font-size: 17px; color: #fff; background: rgba(255,255,255,.08); }
+#scoreboard .hammerDot { color: #ffd98a; font-size: 12px; }
+/* ---------- sheet canvas ---------- */
+#sheet { display: block; width: 1280px; height: 548px; cursor: crosshair; }
+/* ---------- bottom bar: commentary, weight gauge, controls ---------- */
+#bottombar {
+  height: 96px;
+  display: flex; align-items: stretch; gap: 16px;
+  padding: 8px 18px 10px;
+  background: linear-gradient(180deg, #0c2438, #081a2c);
+  border-top: 3px solid #c98a2d;
+}
+#commentaryBox {
+  width: 400px; flex: none;
+  background: rgba(4,18,30,.72); border: 1.5px solid rgba(159,195,221,.45);
+  border-radius: 8px; padding: 6px 12px; overflow: hidden;
+}
+#commentaryTag { font-size: 10px; letter-spacing: 3px; color: #e8833a; font-weight: bold; }
+#commentary { font-size: 16.5px; line-height: 1.3; color: #f2f7fb; margin-top: 2px; }
+#weightBox { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+#intentLabel { font-size: 14px; font-weight: bold; letter-spacing: 2px; color: #ffd98a; text-align: center; }
+#weightTrack {
+  position: relative; height: 22px; border-radius: 11px; overflow: hidden;
+  border: 1.5px solid rgba(255,255,255,.55);
+  background: linear-gradient(90deg, #2e6f8e 0%, #3f9db8 26%, #57b26a 40%, #a8c256 55%, #e0a83c 70%, #d95f2e 88%, #b8321f 100%);
+}
+.weightZone {
+  position: absolute; top: 0; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10.5px; font-weight: bold; letter-spacing: 1.5px;
+  color: rgba(255,255,255,.92); text-shadow: 0 1px 2px rgba(0,0,0,.6);
+  border-right: 1.5px dashed rgba(255,255,255,.65);
+}
+.zoneGuard { left: 0; width: 26%; }
+.zoneDraw { left: 26%; width: 26%; }
+.zoneHit { left: 52%; width: 48%; border-right: none; }
+#weightFill {
+  position: absolute; left: 0; top: 0; height: 100%; width: 0%;
+  background: rgba(255,255,255,.34);
+  border-right: 3px solid #ffffff;
+}
+#weightNeedle {
+  position: absolute; top: -2px; width: 4px; height: 26px; left: 0%;
+  background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.7); border-radius: 2px;
+}
+#weightHint { font-size: 12px; color: #9fc3dd; text-align: center; letter-spacing: .4px; }
+#controls {
+  width: 336px; flex: none;
+  display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 6px;
+  align-content: center;
+}
+#controls button, #overlayClose {
+  font-family: inherit; font-size: 11.5px; font-weight: bold; letter-spacing: .3px;
+  white-space: nowrap;
+  color: #f6e7c8; background: linear-gradient(180deg, #1d4a6e, #12314e);
+  border: 1.5px solid #c98a2d; border-radius: 7px;
+  padding: 6px 4px; cursor: pointer;
+}
+#controls button:hover, #overlayClose:hover { background: linear-gradient(180deg, #27608c, #17405f); }
+#controls button.active { background: linear-gradient(180deg, #e8833a, #c25e1e); color: #fff; border-color: #ffd98a; }
+#controls button.sweeping { background: linear-gradient(180deg, #57b26a, #35794a); color: #fff; }
+#sweepBtn { grid-column: span 1; }
+/* ---------- overlay: help / end summary / match result ---------- */
+#overlay {
+  position: absolute; inset: 0;
+  background: rgba(4, 14, 24, .62);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 5;
+}
+#overlay.hidden { display: none; }
+#overlayCard {
+  width: 620px; max-height: 640px; overflow: auto;
+  background: linear-gradient(180deg, #12314e, #0a2036);
+  border: 2.5px solid #c98a2d; border-radius: 14px;
+  padding: 26px 34px; text-align: center;
+  box-shadow: 0 18px 50px rgba(0,0,0,.6);
+}
+#overlayTitle {
+  font-family: Georgia, serif; font-size: 32px; letter-spacing: 1px;
+  color: #f6e7c8; margin-bottom: 14px;
+}
+#overlayBody { font-size: 16px; line-height: 1.55; color: #e6f0f7; text-align: left; }
+#overlayBody p { margin-bottom: 10px; }
+#overlayBody b.ember { color: #ff9a66; }
+#overlayBody b.tide { color: #5fd4e6; }
+#overlayBody table { margin: 10px auto; border-collapse: collapse; font-size: 16px; }
+#overlayBody th, #overlayBody td { padding: 4px 12px; border: 1px solid rgba(201,138,45,.5); text-align: center; }
+#overlayBody th { color: #ffd98a; }
+#overlayClose { margin-top: 16px; padding: 11px 30px; font-size: 15px; }
