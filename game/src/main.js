@@ -1,16 +1,18 @@
 // main.js — Granite & Gale match orchestration: turn flow between you
-// (Ember) and Skip Marlow (Tide), HUD scoreboard, commentary wire,
-// end summaries, and seeded demo scenes (?scene=cover|aim|sweep|scoreboard)
-// that stage real mid-end states through the same game code.
+// (Ember) and Skip Marlow (Tide) at three AI levels, the skip's shot
+// planner, house-camera direction, score-bug HUD with live lying count,
+// commentary wire, end summaries, and seeded demo scenes
+// (?scene=cover|aim|sweep|scoreboard) staged through the same game code.
 import {
   SHEET, createStone, releaseStone, stepPhysics, simulateShot,
   stoneSpeed, inHouse, distanceToTee,
 } from './stone-physics.js';
 import {
   TEAMS, createMatch, nextThrower, stonesLeft, snapshotGuards,
-  ruleOnShot, countScore, finishEnd, startNextEnd, otherTeam,
+  ruleOnShot, countScore, liveCount, finishEnd, startNextEnd, otherTeam,
 } from './match-state.js';
-import { chooseAiShot } from './ai-skip.js';
+import { chooseAiShot, AI_LEVELS, AI_LEVEL_ORDER } from './ai-skip.js';
+import { planShot, recommendPlan } from './shot-planner.js';
 import { DeliveryInput } from './delivery-input.js';
 import { createSheetRenderer } from './render-sheet.js';
 import { RinkAudio } from './rink-audio.js';
@@ -22,16 +24,24 @@ const audio = new RinkAudio();
 const els = {
   endLabel: document.getElementById('endLabel'),
   hammerTeam: document.getElementById('hammerTeam'),
+  bugScore: document.getElementById('bugScore'),
+  lyingPill: document.getElementById('lyingPill'),
   stonePips: document.getElementById('stonePips'),
   scoreboard: document.getElementById('scoreboard'),
   commentary: document.getElementById('commentary'),
   intentLabel: document.getElementById('intentLabel'),
   weightFill: document.getElementById('weightFill'),
   weightNeedle: document.getElementById('weightNeedle'),
+  weightTarget: document.getElementById('weightTarget'),
   weightHint: document.getElementById('weightHint'),
+  shotPlanner: document.getElementById('shotPlanner'),
+  plannerWhy: document.getElementById('plannerWhy'),
+  plannerBtns: [...document.querySelectorAll('#plannerBtns button')],
   turnLeftBtn: document.getElementById('turnLeftBtn'),
   turnRightBtn: document.getElementById('turnRightBtn'),
   sweepBtn: document.getElementById('sweepBtn'),
+  cameraBtn: document.getElementById('cameraBtn'),
+  levelBtn: document.getElementById('levelBtn'),
   helpBtn: document.getElementById('helpBtn'),
   soundBtn: document.getElementById('soundBtn'),
   endsBtn: document.getElementById('endsBtn'),
@@ -52,6 +62,14 @@ let particles = [];
 let banner = null;
 let bannerTimer = 0;
 let sceneName = null;
+let aiLevel = 'pro';         // club | pro | marlow (see ai-skip.js)
+let cameraMode = 'follow';   // follow | house | full
+let recommended = null;      // planner's recommended shot for this turn
+let chosenPlanKey = null;
+let lastShotRecap = null;    // one-line recap of the stone just played
+let sceneCamera = null;      // staged camera for demo scenes
+let sceneSnap = false;
+let sceneGhost = null;       // unswept-line ghost for the sweep scene
 let overlayAction = null;    // what the overlay button does next
 let lastTime = performance.now();
 let clock = 0;
@@ -62,6 +80,9 @@ const input = new DeliveryInput(canvas, renderer.toSheet, {
   onDeliver: (angle, weight, turn) => deliver('ember', angle, weight, turn),
   onHelp: () => showHelp(),
   onSound: () => toggleSound(),
+  onPlan: (key) => { if (phase === 'aim') applyChosenPlan(key); },
+  onCamera: () => cycleCamera(),
+  onLevel: () => cycleLevel(),
 });
 
 function setCommentary(text) {
@@ -73,11 +94,75 @@ function showBanner(text, seconds = 1.6) {
   bannerTimer = seconds;
 }
 
+// ---------- shot planner, camera, AI level ----------
+function refreshPlanner() {
+  if (phase !== 'aim' && !(phase === 'scene' && sceneName === 'aim')) {
+    els.shotPlanner.classList.add('hidden');
+    return;
+  }
+  recommended = recommendPlan(match, 'ember');
+  els.shotPlanner.classList.remove('hidden');
+  for (const btn of els.plannerBtns) {
+    btn.classList.toggle('recommended', btn.dataset.plan === recommended.key);
+    btn.classList.toggle('chosen', btn.dataset.plan === chosenPlanKey);
+  }
+  els.plannerWhy.textContent = chosenPlanKey && chosenPlanKey !== recommended.key
+    ? planShot(match, chosenPlanKey, 'ember').why
+    : recommended.reason;
+}
+
+function applyChosenPlan(key) {
+  const plan = key === recommended?.key ? recommended : planShot(match, key, 'ember');
+  chosenPlanKey = key;
+  input.applyPlan(plan);
+  setCommentary(`Skip's call: ${plan.label.toLowerCase()} — ${plan.why} `
+    + 'Hold to charge to the gold marker, release to deliver.');
+  refreshPlanner();
+}
+
+function cycleCamera() {
+  cameraMode = cameraMode === 'follow' ? 'house'
+    : cameraMode === 'house' ? 'full' : 'follow';
+  els.cameraBtn.textContent = `CAM · ${cameraMode.toUpperCase()}`;
+}
+
+function cycleLevel() {
+  const i = AI_LEVEL_ORDER.indexOf(aiLevel);
+  aiLevel = AI_LEVEL_ORDER[(i + 1) % AI_LEVEL_ORDER.length];
+  els.levelBtn.textContent = `AI · ${AI_LEVELS[aiLevel].label}`;
+  setCommentary(aiLevel === 'marlow'
+    ? 'Full Marlow now — she searches every line and barely misses.'
+    : aiLevel === 'club'
+      ? 'Club Marlow — still learning the harbour ice.'
+      : 'Pro Marlow — the harbour regular. A fair fight.');
+}
+
+// Where the camera looks this frame. Follow mode aims from the full
+// sheet, then zooms to the house as the stone crosses the hog line.
+function currentCamera() {
+  if (sceneCamera) return sceneCamera;
+  if (cameraMode === 'full') return renderer.fullCamera;
+  if (cameraMode === 'house') return renderer.houseCamera;
+  if (phase === 'sliding' && thrownStone) {
+    const t = Math.min(1, Math.max(0, (thrownStone.x - 4.5) / 5));
+    return {
+      cx: renderer.fullCamera.cx + (renderer.houseCamera.cx - renderer.fullCamera.cx) * t,
+      zoom: 1 + (renderer.houseCamera.zoom - 1) * t,
+    };
+  }
+  if (phase === 'pause' || phase === 'summary') return renderer.houseCamera;
+  return renderer.fullCamera;
+}
+
 // ---------- match flow ----------
 function startMatch(totalEnds) {
   match = createMatch(totalEnds);
   thrownStone = null;
   particles = [];
+  sceneCamera = null;
+  sceneGhost = null;
+  lastShotRecap = null;
+  input.clearPlan();
   hideOverlay();
   setCommentary('First end at the harbour rink. Tide leads off — you hold the hammer and throw last.');
   beginTurn();
@@ -93,12 +178,15 @@ function beginTurn() {
     setCommentary('Skip Marlow is reading the ice…');
   } else {
     phase = 'aim';
+    chosenPlanKey = null;
+    input.clearPlan();
     const left = stonesLeft(match, 'ember');
     setCommentary(left === 1 && match.hammer === 'ember'
       ? 'Last stone of the end — the hammer is yours. Make it count.'
       : `Your stone. ${left} Ember ${left === 1 ? 'stone' : 'stones'} left this end.`);
   }
   refreshHud();
+  refreshPlanner();
 }
 
 let stonesBeforeShot = new Set();
@@ -111,6 +199,7 @@ function deliver(team, angle, weight, turn, plan = null) {
   match.thrown[team] += 1;
   aiPlan = plan;
   phase = 'sliding';
+  els.shotPlanner.classList.add('hidden');
   audio.release();
   if (team === 'ember') {
     setCommentary('Away she goes — hold mouse or SPACE to sweep it home!');
@@ -157,6 +246,11 @@ function finishShot() {
     }
   }
   setCommentary(line);
+  const live = liveCount(match.stones);
+  lastShotRecap = `LAST STONE · ${teamName} — `
+    + (live.team
+      ? `${TEAMS[live.team].name} LYING ${live.points}`
+      : 'HOUSE EMPTY');
   thrownStone.delivered = false;
   const done = match.thrown.ember + match.thrown.tide >= 16;
   thrownStone = null;
@@ -223,8 +317,15 @@ function endSummaryHtml(result) {
   const hammerNote = result.blank
     ? 'Blank end — hammer retained.'
     : `Hammer passes to ${TEAMS[match.hammer].name}.`;
+  const live = liveCount(match.stones);
+  const countingNote = live.team
+    ? `Counting stones are numbered in gold in the house — `
+      + `${TEAMS[live.team].name} closest, ${live.points} counting.`
+    : 'No stone finished in the house.';
   return `<table><tr><th></th>${heads}<th>TOTAL</th></tr>${rows}</table>
-    <p>${hammerNote}</p>`;
+    <p>${countingNote}</p>
+    <p><b>⚒ ${hammerNote}</b> `
+    + `Match score: EMBER ${match.totals.ember} — ${match.totals.tide} TIDE.</p>`;
 }
 
 // ---------- help ----------
@@ -234,13 +335,17 @@ function showHelp() {
   els.overlayBody.innerHTML = `
     <p>You skip <b class="ember">EMBER</b> against Skip Marlow's <b class="tide">TIDE</b>.
     Eight stones each per end; whoever holds the <b>hammer</b> throws last.</p>
-    <p><b>Aim</b> with the mouse — the dotted line shows where the stone will curl.
-    <b>Q / E</b> choose the turn (curl left or right).
-    <b>Hold</b> mouse or SPACE to charge weight, <b>release</b> to deliver:
-    soft for a guard, draw weight for the house, heavy for a take-out.</p>
-    <p>While your stone slides, <b>hold again to sweep</b>: brooms warm the ice,
-    so the stone runs farther and curls less. Sweep a draw home, or lay off
-    and let it bend behind a guard.</p>
+    <p><b>1 · Aim</b> with the mouse — the amber arc bends with the curl and
+    the ghost stone shows where that weight rests. <b>Q / E</b> choose the turn.
+    <b>2 · Pick a plan</b> if you like: <b>1</b> Guard, <b>2</b> Draw,
+    <b>3</b> Take-out — the skip's recommended call is lit, and its weight
+    becomes the gold marker on the gauge. <b>3 · Hold</b> mouse or SPACE to
+    charge weight, <b>release</b> to deliver. <b>4 · Hold again to sweep</b>
+    while it slides: brooms warm the ice, so the stone runs farther and
+    curls less. Sweep a draw home, or lay off and let it bend behind a guard.</p>
+    <p>The camera follows your stone into the house (<b>C</b> cycles
+    follow / house / full sheet, with a full-sheet minimap while zoomed).
+    <b>L</b> sets Skip Marlow's level: Club, Pro, or full Marlow.</p>
     <p>Only stones in the house score — closest stone wins the end, one point
     per stone nearer than the opponent's best. Blank an end to keep the hammer.
     Early guards are protected (free-guard zone); a stone short of the hog
@@ -267,6 +372,12 @@ function refreshHud() {
     : `END ${Math.min(match.end, match.totalEnds)} / ${match.totalEnds}`;
   els.hammerTeam.textContent = TEAMS[match.hammer].name;
   els.hammerTeam.style.color = TEAMS[match.hammer].light;
+  els.bugScore.textContent = `${match.totals.ember} — ${match.totals.tide}`;
+  const live = liveCount(match.stones);
+  els.lyingPill.textContent = live.team
+    ? `${TEAMS[live.team].name} LYING ${live.points}`
+    : 'HOUSE EMPTY';
+  els.lyingPill.className = live.team || '';
   els.stonePips.innerHTML = ['ember', 'tide'].map((team) => {
     const left = stonesLeft(match, team);
     const pips = Array.from({ length: 8 }, (_, i) =>
@@ -285,17 +396,9 @@ function refreshHud() {
   els.scoreboard.innerHTML = `<tr><th></th>${heads}<th>TOT</th></tr>${rows}`;
 }
 
-function countingIds() {
-  const count = countScore(match.stones);
-  const ids = new Set();
-  if (!count.team) return ids;
-  const oppBest = match.stones
-    .filter((s) => inHouse(s) && s.team !== count.team)
-    .reduce((m, s) => Math.min(m, distanceToTee(s)), Infinity);
-  for (const s of match.stones) {
-    if (s.team === count.team && inHouse(s) && distanceToTee(s) < oppBest) ids.add(s.id);
-  }
-  return ids;
+// Counting stones in order (closest first) for the gold number badges.
+function countingOrder() {
+  return liveCount(match.stones).countingIds;
 }
 
 function updateGaugeAndIntent() {
@@ -306,20 +409,27 @@ function updateGaugeAndIntent() {
   els.turnRightBtn.classList.toggle('active', input.turn === 1);
   const sweepingNow = phase === 'sliding' && thrownStone?.team === 'ember' && input.sweepHeld;
   els.sweepBtn.classList.toggle('sweeping', !!sweepingNow);
+  const targetFrac = input.targetFraction();
+  els.weightTarget.classList.toggle('hidden',
+    targetFrac === null || (phase !== 'aim' && phase !== 'scene'));
+  if (targetFrac !== null) els.weightTarget.style.left = `${targetFrac * 100}%`;
   if (phase === 'aim') {
+    const shotName = (input.planLabel || input.intentLabel(match.stones)).toUpperCase();
     els.intentLabel.textContent = input.charging
-      ? `SHOT · ${input.intentLabel(match.stones).toUpperCase()} — RELEASE TO DELIVER`
-      : `SHOT · ${input.intentLabel(match.stones).toUpperCase()} — HOLD TO CHARGE`;
-    els.weightHint.textContent = 'Mouse aims · Q/E turn · hold mouse / SPACE to charge, release to deliver';
+      ? `SHOT · ${shotName} — RELEASE AT THE GOLD MARKER`
+      : `SHOT · ${shotName} — HOLD TO CHARGE`;
+    els.weightHint.textContent = '1 AIM · 2 Q/E curl · 3 HOLD weight, release · 4 HOLD to sweep';
   } else if (phase === 'sliding' && thrownStone?.team === 'ember') {
-    els.intentLabel.textContent = sweepingNow ? 'SWEEPING! — stone runs farther, curls less' : 'HOLD TO SWEEP YOUR STONE';
+    els.intentLabel.textContent = sweepingNow ? 'SWEEPING! — farther + straighter' : 'HOLD TO SWEEP YOUR STONE';
     els.weightHint.textContent = 'Sweeping extends the slide and straightens the curl';
   } else if (phase === 'sliding') {
-    els.intentLabel.textContent = `TIDE · ${(aiPlan?.label || 'DELIVERY').toUpperCase()}`;
+    els.intentLabel.textContent = `TIDE (${AI_LEVELS[aiLevel].label}) · ${(aiPlan?.label || 'DELIVERY').toUpperCase()}`;
     els.weightHint.textContent = 'Watch the line — your reply comes next';
   } else if (phase === 'aiWait') {
-    els.intentLabel.textContent = 'TIDE TO PLAY';
+    els.intentLabel.textContent = `TIDE TO PLAY · AI ${AI_LEVELS[aiLevel].label}`;
     els.weightHint.textContent = 'Skip Marlow is weighing guard, draw and take-out';
+  } else if (phase === 'pause' && lastShotRecap) {
+    els.intentLabel.textContent = lastShotRecap;
   } else if (sceneIntent) {
     els.intentLabel.textContent = sceneIntent;
   }
@@ -363,7 +473,7 @@ function frame(now) {
   if (phase === 'aiWait') {
     phaseTimer -= dt;
     if (phaseTimer <= 0) {
-      const shot = chooseAiShot(match, 'tide');
+      const shot = chooseAiShot(match, 'tide', Math.random, aiLevel);
       setCommentary(shot.commentary);
       deliver('tide', shot.angle, shot.weight, shot.turn, shot);
     }
@@ -417,15 +527,20 @@ function frame(now) {
     : sceneSweepingStone;
   renderer.draw({
     stones: match.stones,
-    countingIds: countingIds(),
+    countingOrder: countingOrder(),
     predicted,
+    predictedTurn: phase === 'aim' ? input.turn : (scenePredictedTurn || null),
     sweepingStone: sweepingStone && sweepingStone.inPlay ? sweepingStone : null,
+    sweepGhost: sceneGhost,
+    camera: currentCamera(),
+    cameraSnap: sceneSnap,
     deliverer: phase === 'aim' ? 'ember' : (sceneDeliverer || null),
     skipAtHouse: phase === 'aim' || phase === 'sliding' ? otherTeam(match.hammer) : (sceneSkip || null),
     particles,
     banner,
     time: clock,
   });
+  sceneSnap = false;
   requestAnimationFrame(frame);
 }
 
@@ -439,6 +554,13 @@ els.turnLeftBtn.addEventListener('click', () => { input.turn = -1; });
 els.turnRightBtn.addEventListener('click', () => { input.turn = 1; });
 els.sweepBtn.addEventListener('mousedown', () => { input.sweepHeld = true; });
 window.addEventListener('mouseup', () => { input.sweepHeld = false; });
+els.cameraBtn.addEventListener('click', cycleCamera);
+els.levelBtn.addEventListener('click', cycleLevel);
+for (const btn of els.plannerBtns) {
+  btn.addEventListener('click', () => {
+    if (phase === 'aim' || phase === 'scene') applyChosenPlan(btn.dataset.plan);
+  });
+}
 els.helpBtn.addEventListener('click', showHelp);
 els.soundBtn.addEventListener('click', toggleSound);
 els.endsBtn.addEventListener('click', () => {
@@ -468,20 +590,31 @@ function place(team, x, y, angle = 0.6) {
   return s;
 }
 
-function prefillTrail(stone, fromX, fromY) {
-  stone.trail = [];
-  for (let i = 0; i <= 26; i++) {
-    const t = i / 26;
-    stone.trail.push({
-      x: fromX + (stone.x - fromX) * t,
-      y: fromY + (stone.y - fromY) * t + Math.sin(t * Math.PI) * 0.16,
-    });
-  }
+// Stage a stone mid-slide from a real simulated delivery: its trail is
+// the swept path the physics actually took, and the ghost is the same
+// release unswept — so the screenshots show sweeping's true effect.
+function stageSliding(team, angle, weight, turn, atX) {
+  const swept = simulateShot(match.stones, team, angle, weight, turn, true);
+  const unswept = simulateShot(match.stones, team, angle, weight, turn, false);
+  const idx = Math.max(1, swept.path.findIndex((p) => p.x >= atX));
+  const point = swept.path[idx];
+  const prev = swept.path[idx - 1];
+  const stone = place(team, point.x, point.y, 0.5);
+  const dir = Math.atan2(point.y - prev.y, point.x - prev.x);
+  stone.vx = Math.cos(dir) * 2.3;
+  stone.vy = Math.sin(dir) * 2.3;
+  stone.turn = turn;
+  stone.moving = true;
+  stone.trail = swept.path.slice(0, idx + 1);
+  return { stone, ghostPath: unswept.path };
 }
+
+let scenePredictedTurn = null;
 
 function setupScene(name) {
   sceneName = name;
   phase = 'scene';
+  sceneSnap = true;
   if (name === 'cover') {
     match = createMatch(4);
     match.end = 3;
@@ -489,42 +622,44 @@ function setupScene(name) {
     match.totals = { ember: 3, tide: 2 };
     match.hammer = 'ember';
     match.thrown = { ember: 5, tide: 6 };
-    place('tide', 10.55, 0.18, 0.4);          // centre guard
-    place('ember', 9.75, -0.85, 1.2);        // corner guard
-    place('ember', 12.18, -0.30, 0.9);       // shot stone, near button
-    place('tide', 12.58, -0.66, 2.1);
-    place('ember', 12.88, 0.44, 0.2);
-    place('tide', 13.18, -0.08, 1.5);
-    place('ember', 11.92, 0.78, 2.8);
-    place('tide', 11.72, -1.02, 0.7);
-    place('tide', 13.55, 0.95, 1.9);
-    const sliding = place('ember', 8.55, 0.62, 0.5);
-    sliding.vx = 3.3; sliding.vy = -0.22; sliding.turn = 1; sliding.moving = true;
-    prefillTrail(sliding, 5.4, 1.15);
-    sceneSweepingStone = sliding;
+    place('tide', 10.55, 0.15, 0.4);          // centre guard
+    place('ember', 9.8, -0.82, 1.2);         // corner guard
+    place('ember', 12.15, -0.28, 0.9);       // shot stone, counting 1
+    place('ember', 12.78, 0.44, 0.2);        // counting 2
+    place('tide', 13.18, -0.5, 1.5);
+    place('tide', 11.78, 0.98, 0.7);
+    place('ember', 11.95, -1.08, 2.8);
+    const { stone } = stageSliding('ember', -0.052, 0.97, 1, 10.45);
+    sceneSweepingStone = stone;
     sceneSkip = 'tide';
-    sceneDeliverer = 'ember';
+    sceneCamera = renderer.houseCamera;
     sceneGauge = 0.42;
     sceneIntent = 'EMBER DRAW — SWEEPING HARD!';
     setCommentary('Ember sweeping hard — the draw is curling in behind the guard toward the button!');
   } else if (name === 'aim') {
     match = createMatch(4);
-    match.end = 1;
+    match.end = 4;
+    match.endScores = [{ ember: 1, tide: 0 }, { ember: 0, tide: 2 }, { ember: 2, tide: 0 }];
+    match.totals = { ember: 3, tide: 2 };
     match.hammer = 'ember';
-    match.thrown = { ember: 2, tide: 3 };
-    place('tide', 10.7, -0.12, 0.4);
-    place('tide', 12.42, 0.34, 1.8);
-    place('ember', 12.95, -0.55, 0.9);
+    match.thrown = { ember: 7, tide: 8 };   // your hammer stone, last of the end
+    place('tide', 10.65, -0.12, 0.4);        // guard on the centre line
+    place('tide', 12.42, 0.3, 1.8);          // Tide lying one
+    place('ember', 12.92, -0.58, 0.9);
     place('ember', 9.9, 0.95, 2.4);
-    input.aimAngle = -0.07;
-    input.turn = 1;
-    input.weight = 1.0;
-    scenePredicted = simulateShot(match.stones, 'ember', input.aimAngle, 1.0, 1);
+    place('tide', 11.85, -1.0, 2.2);
+    recommended = recommendPlan(match, 'ember');
+    chosenPlanKey = recommended.key;
+    input.applyPlan(recommended);
+    scenePredicted = simulateShot(match.stones, 'ember',
+      recommended.angle, recommended.weight, recommended.turn);
+    scenePredictedTurn = recommended.turn;
     sceneDeliverer = 'ember';
     sceneSkip = 'tide';
-    sceneGauge = (1.0 - 0.55) / 1.45;
-    sceneIntent = 'SHOT · DRAW — RELEASE TO DELIVER';
-    setCommentary('Your stone: draw around the guard, curling onto the button. Hold to charge weight.');
+    sceneCamera = renderer.fullCamera;
+    sceneGauge = input.gaugeFraction();
+    sceneIntent = 'LAST STONE · DRAW TO WIN THE END';
+    setCommentary('Hammer stone: draw around the guard, curling onto the button to take the end.');
   } else if (name === 'sweep') {
     match = createMatch(4);
     match.end = 2;
@@ -534,18 +669,17 @@ function setupScene(name) {
     match.thrown = { ember: 6, tide: 6 };
     place('ember', 10.45, -0.35, 0.3);
     place('tide', 12.35, 0.28, 2.0);
-    place('ember', 12.8, -0.5, 1.1);
-    place('tide', 13.25, 0.75, 0.6);
+    place('ember', 12.82, -0.5, 1.1);
+    place('tide', 13.28, 0.78, 0.6);
     place('tide', 11.85, -1.05, 2.6);
-    const sliding = place('ember', 10.95, 0.85, 0.8);
-    sliding.vx = 2.1; sliding.vy = -0.3; sliding.turn = -1; sliding.moving = true;
-    prefillTrail(sliding, 7.6, 1.5);
-    sceneSweepingStone = sliding;
+    const staged = stageSliding('ember', -0.068, 0.96, 1, 10.7);
+    sceneSweepingStone = staged.stone;
+    sceneGhost = staged.ghostPath;
     sceneSkip = 'ember';
+    sceneCamera = { cx: 11.2, zoom: 1.5 };
     sceneGauge = 0.38;
     sceneIntent = 'SWEEP! — HOLD MOUSE / SPACE';
-    banner = 'SWEEP!';
-    setCommentary('“Sweep! Sweep!” — the brooms are dragging this draw into the house.');
+    setCommentary('“Sweep! Sweep!” — the brooms drag this draw past the unswept line, into the house.');
   } else if (name === 'scoreboard') {
     match = createMatch(4);
     match.end = 3;
@@ -554,10 +688,11 @@ function setupScene(name) {
     match.hammer = 'tide';
     match.thrown = { ember: 8, tide: 8 };
     place('ember', 12.22, -0.24, 0.9);
-    place('ember', 12.72, 0.38, 0.2);
+    place('ember', 12.74, 0.4, 0.2);
     place('tide', 13.3, -0.55, 1.6);
     place('tide', 11.8, 0.95, 2.2);
     place('ember', 10.6, 0.1, 0.5);
+    sceneCamera = renderer.houseCamera;
     sceneGauge = 0;
     sceneIntent = 'END 3 COMPLETE';
     els.overlayTitle.textContent = 'EMBER scores 2';
@@ -567,6 +702,7 @@ function setupScene(name) {
     setCommentary('Ember takes two in the third! Hammer passes to Tide for the final end.');
   }
   refreshHud();
+  refreshPlanner();
   updateGaugeAndIntent();
 }
 

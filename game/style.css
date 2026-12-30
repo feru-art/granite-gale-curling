@@ -18,28 +18,47 @@ body {
 }
 /* ---------- top bar: title, end/hammer, scoreboard ---------- */
 #topbar {
-  height: 76px;
-  display: flex; align-items: center; gap: 22px;
-  padding: 6px 18px;
+  height: 84px;
+  display: flex; align-items: center; gap: 20px;
+  padding: 5px 18px;
   background: linear-gradient(180deg, #12314e, #0c2438);
   border-bottom: 3px solid #c98a2d;
 }
-#brand { min-width: 300px; }
+#brand { min-width: 272px; }
 #gameTitle {
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 30px; font-weight: bold; letter-spacing: 2px;
+  font-size: 28px; font-weight: bold; letter-spacing: 1.5px;
   color: #f6e7c8; text-shadow: 0 2px 0 rgba(0,0,0,.45);
 }
 #gameTitle .amp { color: #e8833a; }
 #gameSub { font-size: 11px; letter-spacing: 3.5px; color: #9fc3dd; margin-top: 1px; }
-#matchStatus { text-align: center; min-width: 230px; }
-#endLabel { font-size: 21px; font-weight: bold; letter-spacing: 2px; color: #ffffff; }
-#hammerLabel { font-size: 13px; letter-spacing: 1.5px; color: #ffd98a; margin: 1px 0 3px; }
+#matchStatus { text-align: center; flex: 1; }
+#scoreBug {
+  display: inline-flex; align-items: baseline; gap: 14px;
+  background: rgba(4,18,30,.8); border: 2px solid #c98a2d; border-radius: 10px;
+  padding: 0 20px 2px;
+}
+.bugTeam { font-size: 18px; font-weight: bold; letter-spacing: 2px; }
+.bugTeam.ember { color: #ff9a66; }
+.bugTeam.tide { color: #5fd4e6; }
+#bugScore { font-size: 27px; font-weight: bold; color: #fff; letter-spacing: 1px; }
+#statusLine {
+  display: flex; gap: 16px; justify-content: center; align-items: center;
+  margin: 2px 0 2px; font-size: 14px; font-weight: bold; letter-spacing: 1.2px;
+}
+#endLabel { color: #ffffff; }
+#hammerLabel { color: #ffd98a; }
 #hammerTeam { font-weight: bold; }
+#lyingPill {
+  background: rgba(255,190,60,.16); border: 1.5px solid #ffbe3c; color: #ffd98a;
+  border-radius: 999px; padding: 1px 12px; font-size: 13px;
+}
+#lyingPill.ember { border-color: #ff9a66; color: #ffb287; background: rgba(228,87,46,.2); }
+#lyingPill.tide { border-color: #5fd4e6; color: #8fe3f2; background: rgba(23,162,184,.2); }
 #stonePips { display: flex; gap: 10px; justify-content: center; }
 .pipRow { display: flex; gap: 3px; align-items: center; }
 .pipRow .pipName { font-size: 10px; letter-spacing: 1px; margin-right: 2px; color: #cfe3f2; }
-.pip { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.75); }
+.pip { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.75); }
 .pip.ember { background: #e4572e; }
 .pip.tide { background: #17a2b8; }
 .pip.spent { background: transparent; opacity: .28; }
@@ -58,7 +77,28 @@ body {
 #scoreboard td.total { font-weight: bold; font-size: 17px; color: #fff; background: rgba(255,255,255,.08); }
 #scoreboard .hammerDot { color: #ffd98a; font-size: 12px; }
 /* ---------- sheet canvas ---------- */
-#sheet { display: block; width: 1280px; height: 548px; cursor: crosshair; }
+#sheet { display: block; width: 1280px; height: 540px; cursor: crosshair; }
+/* ---------- shot planner: the skip's call, over the empty hack end ---------- */
+#shotPlanner {
+  position: absolute; left: 16px; top: 102px; width: 330px; z-index: 3;
+  background: rgba(6,24,40,.92); border: 2px solid #c98a2d; border-radius: 12px;
+  padding: 10px 14px 11px; box-shadow: 0 10px 30px rgba(0,0,0,.5);
+}
+#shotPlanner.hidden { display: none; }
+#plannerTitle { font-size: 13px; font-weight: bold; letter-spacing: 2px; color: #ffd98a; }
+#plannerBtns { display: flex; gap: 7px; margin: 8px 0 7px; }
+#plannerBtns button {
+  flex: 1; font-family: inherit; font-size: 13.5px; font-weight: bold;
+  color: #f6e7c8; background: linear-gradient(180deg, #1d4a6e, #12314e);
+  border: 1.5px solid rgba(201,138,45,.7); border-radius: 8px;
+  padding: 8px 2px; cursor: pointer; white-space: nowrap;
+}
+#plannerBtns button.recommended {
+  background: linear-gradient(180deg, #e8833a, #c25e1e); color: #fff;
+  border-color: #ffd98a; box-shadow: 0 0 0 2px rgba(255,217,138,.45);
+}
+#plannerBtns button.chosen { outline: 2.5px solid #fff; outline-offset: 1px; }
+#plannerWhy { font-size: 14.5px; line-height: 1.35; color: #eaf2f8; }
 /* ---------- bottom bar: commentary, weight gauge, controls ---------- */
 #bottombar {
   height: 96px;
@@ -68,16 +108,16 @@ body {
   border-top: 3px solid #c98a2d;
 }
 #commentaryBox {
-  width: 400px; flex: none;
+  width: 368px; flex: none;
   background: rgba(4,18,30,.72); border: 1.5px solid rgba(159,195,221,.45);
   border-radius: 8px; padding: 6px 12px; overflow: hidden;
 }
 #commentaryTag { font-size: 10px; letter-spacing: 3px; color: #e8833a; font-weight: bold; }
 #commentary { font-size: 16.5px; line-height: 1.3; color: #f2f7fb; margin-top: 2px; }
 #weightBox { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
-#intentLabel { font-size: 14px; font-weight: bold; letter-spacing: 2px; color: #ffd98a; text-align: center; }
+#intentLabel { font-size: 15.5px; font-weight: bold; letter-spacing: 1.6px; color: #ffd98a; text-align: center; }
 #weightTrack {
-  position: relative; height: 22px; border-radius: 11px; overflow: hidden;
+  position: relative; height: 24px; border-radius: 12px; overflow: hidden;
   border: 1.5px solid rgba(255,255,255,.55);
   background: linear-gradient(90deg, #2e6f8e 0%, #3f9db8 26%, #57b26a 40%, #a8c256 55%, #e0a83c 70%, #d95f2e 88%, #b8321f 100%);
 }
@@ -93,25 +133,34 @@ body {
 .zoneHit { left: 52%; width: 48%; border-right: none; }
 #weightFill {
   position: absolute; left: 0; top: 0; height: 100%; width: 0%;
-  background: rgba(255,255,255,.34);
+  background: rgba(255,255,255,.18);
   border-right: 3px solid #ffffff;
 }
 #weightNeedle {
-  position: absolute; top: -2px; width: 4px; height: 26px; left: 0%;
+  position: absolute; top: -2px; width: 4px; height: 28px; left: 0%;
   background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.7); border-radius: 2px;
 }
-#weightHint { font-size: 12px; color: #9fc3dd; text-align: center; letter-spacing: .4px; }
+#weightTarget {
+  position: absolute; top: -3px; width: 0; height: 30px; left: 30%;
+  border-left: 3.5px solid #ffd98a; filter: drop-shadow(0 0 4px rgba(0,0,0,.8));
+}
+#weightTarget::after {
+  content: "▼"; position: absolute; top: 0; left: -8px;
+  font-size: 12px; color: #ffd98a; text-shadow: 0 1px 2px rgba(0,0,0,.8);
+}
+#weightTarget.hidden { display: none; }
+#weightHint { font-size: 13px; font-weight: bold; color: #cfe3f2; text-align: center; letter-spacing: .3px; }
 #controls {
-  width: 336px; flex: none;
-  display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 6px;
+  width: 348px; flex: none;
+  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px;
   align-content: center;
 }
 #controls button, #overlayClose {
-  font-family: inherit; font-size: 11.5px; font-weight: bold; letter-spacing: .3px;
+  font-family: inherit; font-size: 11px; font-weight: bold; letter-spacing: .2px;
   white-space: nowrap;
   color: #f6e7c8; background: linear-gradient(180deg, #1d4a6e, #12314e);
   border: 1.5px solid #c98a2d; border-radius: 7px;
-  padding: 6px 4px; cursor: pointer;
+  padding: 5px 3px; cursor: pointer;
 }
 #controls button:hover, #overlayClose:hover { background: linear-gradient(180deg, #27608c, #17405f); }
 #controls button.active { background: linear-gradient(180deg, #e8833a, #c25e1e); color: #fff; border-color: #ffd98a; }
@@ -120,13 +169,13 @@ body {
 /* ---------- overlay: help / end summary / match result ---------- */
 #overlay {
   position: absolute; inset: 0;
-  background: rgba(4, 14, 24, .62);
+  background: rgba(4, 14, 24, .45);
   display: flex; align-items: center; justify-content: center;
   z-index: 5;
 }
 #overlay.hidden { display: none; }
 #overlayCard {
-  width: 620px; max-height: 640px; overflow: auto;
+  width: 580px; max-height: 640px; overflow: auto;
   background: linear-gradient(180deg, #12314e, #0a2036);
   border: 2.5px solid #c98a2d; border-radius: 14px;
   padding: 26px 34px; text-align: center;

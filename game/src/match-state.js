@@ -94,6 +94,29 @@ export function countScore(stones) {
   return { team: best.team, points, closest: best.d };
 }
 
+// The live count, stone by stone: who is lying, how many, and exactly
+// which stones are counting (closest first) so the HUD can say
+// "EMBER LYING 2" and the renderer can number the counting stones.
+export function liveCount(stones) {
+  const ranked = stones.filter((s) => inHouse(s))
+    .map((s) => ({ stone: s, d: distanceToTee(s) }))
+    .sort((a, b) => a.d - b.d);
+  if (ranked.length === 0) {
+    return { team: null, points: 0, countingIds: [], closest: null };
+  }
+  const best = ranked[0];
+  const oppBest = ranked.find((r) => r.stone.team !== best.stone.team);
+  const limit = oppBest ? oppBest.d : Infinity;
+  const counting = ranked.filter(
+    (r) => r.stone.team === best.stone.team && r.d < limit);
+  return {
+    team: best.stone.team,
+    points: counting.length,
+    countingIds: counting.map((r) => r.stone.id),
+    closest: best.d,
+  };
+}
+
 // Close the end: record the score, pass or retain the hammer, and decide
 // whether the match is done, needs an extra end, or rolls on.
 // Returns { scoredTeam, points, blank, matchOver, extraEnd }.

@@ -11,17 +11,35 @@
   <header id="topbar">
     <div id="brand">
       <div id="gameTitle">GRANITE <span class="amp">&amp;</span> GALE</div>
-      <div id="gameSub">HARBOUR CURLING CLUB · EST. DUSK</div>
+      <div id="gameSub">HARBOUR CURLING CLUB</div>
     </div>
     <div id="matchStatus">
-      <div id="endLabel">END 1 / 4</div>
-      <div id="hammerLabel">HAMMER · <span id="hammerTeam">EMBER</span></div>
+      <div id="scoreBug">
+        <span class="bugTeam ember">EMBER</span>
+        <span id="bugScore">0 — 0</span>
+        <span class="bugTeam tide">TIDE</span>
+      </div>
+      <div id="statusLine">
+        <span id="endLabel">END 1 / 4</span>
+        <span id="hammerLabel">⚒ HAMMER <span id="hammerTeam">EMBER</span></span>
+        <span id="lyingPill">HOUSE EMPTY</span>
+      </div>
       <div id="stonePips" aria-label="stones remaining"></div>
     </div>
     <table id="scoreboard" aria-label="scoreboard"></table>
   </header>
 
-  <canvas id="sheet" width="1280" height="548"></canvas>
+  <canvas id="sheet" width="1280" height="540"></canvas>
+
+  <div id="shotPlanner" class="hidden">
+    <div id="plannerTitle">SKIP'S CALL — pick a plan</div>
+    <div id="plannerBtns">
+      <button data-plan="guard">1 · GUARD</button>
+      <button data-plan="draw">2 · DRAW</button>
+      <button data-plan="takeout">3 · TAKE-OUT</button>
+    </div>
+    <div id="plannerWhy">Draw to the button.</div>
+  </div>
 
   <footer id="bottombar">
     <div id="commentaryBox">
@@ -35,17 +53,20 @@
         <div class="weightZone zoneDraw">DRAW</div>
         <div class="weightZone zoneHit">TAKE-OUT</div>
         <div id="weightFill"></div>
+        <div id="weightTarget" class="hidden"></div>
         <div id="weightNeedle"></div>
       </div>
-      <div id="weightHint">Move mouse to aim · hold mouse / SPACE to charge, release to deliver</div>
+      <div id="weightHint">1 AIM mouse · 2 Q/E curl · 3 HOLD weight, release · 4 HOLD to sweep</div>
     </div>
     <div id="controls">
       <button id="turnLeftBtn" title="Turn: curl left (Q)">⟲ CURL</button>
       <button id="turnRightBtn" title="Turn: curl right (E)">CURL ⟳</button>
-      <button id="sweepBtn" title="Hold to sweep while your stone slides">🧹 SWEEP</button>
-      <button id="helpBtn" title="How to play (H)">? HELP</button>
-      <button id="soundBtn" title="Sound on/off (M)">SOUND OFF</button>
+      <button id="sweepBtn" title="Hold to sweep while your stone slides">SWEEP</button>
+      <button id="cameraBtn" title="Camera: follow / house / full sheet (C)">CAM · FOLLOW</button>
+      <button id="levelBtn" title="AI skip level (L)">AI · PRO</button>
       <button id="endsBtn" title="Match length">4 ENDS</button>
+      <button id="soundBtn" title="Sound on/off (M)">SOUND OFF</button>
+      <button id="helpBtn" title="How to play (H)">? HELP</button>
       <button id="newBtn" title="New match">NEW MATCH</button>
     </div>
   </footer>

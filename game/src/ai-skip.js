@@ -4,6 +4,26 @@
 import { SHEET, simulateShot, inHouse, isGuard, distanceToTee } from './stone-physics.js';
 import { countScore, otherTeam, deliveryNumber, FREE_GUARD_SHOTS } from './match-state.js';
 
+// Three skips in one coat: Club Marlow is learning the ice, Pro Marlow
+// is the harbour regular, and full Marlow searches a finer grid and
+// executes almost exactly the shot she called. The level is shown in
+// the HUD and changes both the search and the execution error.
+export const AI_LEVELS = {
+  club: {
+    label: 'CLUB', aimStep: 0.45, weightStep: 0.09,
+    angleError: 0.016, weightError: 0.075, taste: 0.16,
+  },
+  pro: {
+    label: 'PRO', aimStep: 0.3, weightStep: 0.06,
+    angleError: 0.007, weightError: 0.028, taste: 0.05,
+  },
+  marlow: {
+    label: 'MARLOW', aimStep: 0.18, weightStep: 0.035,
+    angleError: 0.0025, weightError: 0.01, taste: 0.015,
+  },
+};
+export const AI_LEVEL_ORDER = ['club', 'pro', 'marlow'];
+
 // How good is this position for `team`? Counting stones dominate, then
 // stones in the house, then guards shielding something worth shielding.
 export function evaluatePosition(stones, team) {
@@ -51,17 +71,22 @@ const CALLS = {
   Peel: ['A peel — clearing the front of the house.'],
 };
 
-// Choose the AI delivery. `rng` is injectable so demo scenes stay seeded.
-// Returns { angle, weight, turn, label, commentary, sweep }.
-export function chooseAiShot(match, team, rng = Math.random) {
+// Choose the AI delivery at a difficulty level (see AI_LEVELS). `rng`
+// is injectable so demo scenes stay seeded.
+// Returns { angle, weight, turn, label, commentary, sweep, level }.
+export function chooseAiShot(match, team, rng = Math.random, levelKey = 'pro') {
+  const level = AI_LEVELS[levelKey] || AI_LEVELS.pro;
   const base = evaluatePosition(match.stones, team);
   const inFreeGuard = deliveryNumber(match) <= FREE_GUARD_SHOTS;
   let best = null;
 
   // Candidate grid: aim lines across the house, weights from guard to
   // peel, both turns. Each candidate is played out on cloned physics.
-  const aimOffsets = [-1.35, -0.95, -0.6, -0.3, 0, 0.3, 0.6, 0.95, 1.35];
-  const weights = [0.8, 0.87, 0.94, 1.0, 1.06, 1.14, 1.26, 1.42, 1.62];
+  // Stronger skips search a finer grid (Marlow: ~13x24x2 deliveries).
+  const aimOffsets = [];
+  for (let o = -1.35; o <= 1.351; o += level.aimStep) aimOffsets.push(o);
+  const weights = [];
+  for (let w = 0.78; w <= 1.66; w += level.weightStep) weights.push(w);
   for (const turn of [1, -1]) {
     for (const offset of aimOffsets) {
       const angle = Math.atan2(offset, SHEET.teeX);
@@ -75,7 +100,7 @@ export function chooseAiShot(match, team, rng = Math.random) {
         // Small tastes: prefer keeping the thrown stone in play, and
         // prefer a plan over a prayer when values tie.
         if (sim.thrown.inPlay) value += 0.12;
-        value += rng() * 0.05;
+        value += rng() * level.taste;
         if (!best || value > best.value) {
           best = { angle, weight, turn, value, sim };
         }
@@ -88,14 +113,16 @@ export function chooseAiShot(match, team, rng = Math.random) {
   const label = classifyShot(best.weight, target && target.d < 0.45 ? target.stone : null);
   const calls = CALLS[label] || CALLS.Draw;
 
-  // Execution is human: a breath of error on line and weight.
+  // Execution is human: error on line and weight, sized by the level —
+  // Club Marlow sprays, full Marlow threads the needle she called.
   return {
-    angle: best.angle + (rng() - 0.5) * 0.007,
-    weight: best.weight * (1 + (rng() - 0.5) * 0.028),
+    angle: best.angle + (rng() - 0.5) * level.angleError,
+    weight: best.weight * (1 + (rng() - 0.5) * level.weightError),
     turn: best.turn,
     label,
     commentary: calls[Math.floor(rng() * calls.length)],
     sweep: best.weight < 1.15, // sweepers work the draws and guards
+    level: levelKey,
   };
 }
 

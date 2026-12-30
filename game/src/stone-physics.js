@@ -10,7 +10,7 @@ export const SHEET = {
   backX: 14.35,      // back line: past it a stone is out
   halfWidth: 2.8,    // side lines at y = +/- halfWidth
   houseR: 1.83,      // outer ring of the house
-  stoneR: 0.16,      // stone radius
+  stoneR: 0.17,      // stone radius (a touch generous: take-outs bite)
   viewMinX: -1.35,   // what the camera shows
   viewMaxX: 15.75,
   viewHalfY: 3.42,
@@ -18,9 +18,9 @@ export const SHEET = {
 
 export const ICE = {
   friction: 0.8,          // m/s^2 of sliding deceleration on unswept ice
-  sweepFriction: 0.68,    // sweeping multiplies friction by this
-  sweepCurl: 0.45,        // sweeping multiplies curl by this (line straightens)
-  curlStrength: 0.145,    // lateral curl acceleration scale (~0.55 m on a draw)
+  sweepFriction: 0.60,    // sweeping multiplies friction by this (runs far)
+  sweepCurl: 0.36,        // sweeping multiplies curl by this (line straightens)
+  curlStrength: 0.165,    // lateral curl acceleration scale (~0.65 m on a draw)
   restitution: 0.94,      // stone-on-stone bounciness
   stopSpeed: 0.035,       // below this a stone is at rest
 };

@@ -1,6 +1,7 @@
 // delivery-input.js — how a delivery is played: mouse aim, Q/E turn,
-// hold-to-charge weight (ping-ponging through guard / draw / take-out),
-// release to deliver, then hold again to sweep your own sliding stone.
+// 1/2/3 shot plans from the skip's planner, hold-to-charge weight
+// (ping-ponging through guard / draw / take-out) against a target
+// marker, release to deliver, then hold again to sweep your stone.
 import { SHEET } from './stone-physics.js';
 import { classifyShot } from './ai-skip.js';
 
@@ -20,6 +21,8 @@ export class DeliveryInput {
     this.weight = 1.0;          // current charge, multiple of draw weight
     this.sweepHeld = false;
     this.mouseDown = false;
+    this.targetWeight = null;   // planner's called weight, marked on gauge
+    this.planLabel = null;      // 'GUARD' | 'DRAW' | 'TAKE-OUT' | null
     this.bindEvents();
   }
 
@@ -68,6 +71,11 @@ export class DeliveryInput {
     const k = e.key.toLowerCase();
     if (k === 'q') this.turn = -1;
     else if (k === 'e') this.turn = 1;
+    else if (k === '1') this.hooks.onPlan?.('guard');
+    else if (k === '2') this.hooks.onPlan?.('draw');
+    else if (k === '3') this.hooks.onPlan?.('takeout');
+    else if (k === 'c') this.hooks.onCamera?.();
+    else if (k === 'l') this.hooks.onLevel?.();
     else if (k === ' ' || k === 'enter') { e.preventDefault(); this.press(); }
     else if (k === 'arrowleft' || k === 'a') this.aimAngle = clamp(this.aimAngle - 0.004, -0.17, 0.17);
     else if (k === 'arrowright' || k === 'd') this.aimAngle = clamp(this.aimAngle + 0.004, -0.17, 0.17);
@@ -92,9 +100,31 @@ export class DeliveryInput {
     this.weight = MIN_WEIGHT + eased * (MAX_WEIGHT - MIN_WEIGHT);
   }
 
+  // Take the skip's called shot: aim line and turn are set, and the
+  // called weight becomes the target marker on the charge gauge. The
+  // player can still move the mouse and override everything.
+  applyPlan(plan) {
+    this.aimAngle = clamp(plan.angle, -0.17, 0.17);
+    this.turn = plan.turn;
+    this.weight = plan.weight;
+    this.targetWeight = plan.weight;
+    this.planLabel = plan.label;
+  }
+
+  clearPlan() {
+    this.targetWeight = null;
+    this.planLabel = null;
+  }
+
   // Fraction of the gauge to fill, for the HUD needle.
   gaugeFraction() {
     return (this.weight - MIN_WEIGHT) / (MAX_WEIGHT - MIN_WEIGHT);
+  }
+
+  // Where the planner's target marker sits on the gauge, or null.
+  targetFraction() {
+    if (this.targetWeight === null) return null;
+    return clamp((this.targetWeight - MIN_WEIGHT) / (MAX_WEIGHT - MIN_WEIGHT), 0, 1);
   }
 
   // What shot does the current aim + weight look like? For the readout.
